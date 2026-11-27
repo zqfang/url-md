@@ -12,7 +12,7 @@ use clap::Args as ClapArgs;
 use rmcp::{
     ErrorData as McpError, ServerHandler, ServiceExt,
     handler::server::{router::tool::ToolRouter, wrapper::Parameters},
-    model::{Implementation, ServerInfo},
+    model::{Implementation, ServerCapabilities, ServerInfo},
     tool, tool_handler, tool_router,
     transport::stdio,
 };
@@ -89,7 +89,9 @@ impl UrlMdServer {
 #[tool_handler(router = self.tool_router)]
 impl ServerHandler for UrlMdServer {
     fn get_info(&self) -> ServerInfo {
-        ServerInfo::default()
+        // Must advertise `tools`: MCP clients (e.g. Claude Code) skip `tools/list`
+        // when the capability is absent, so the tool would never be discovered.
+        ServerInfo::new(ServerCapabilities::builder().enable_tools().build())
             .with_server_info(Implementation::new("url-md", env!("CARGO_PKG_VERSION")))
             .with_instructions(
                 "url-md MCP server. Tool `md(url)` converts any URL to clean Markdown.",
@@ -122,6 +124,13 @@ mod tests {
     fn server_constructs_with_registry() {
         let server = UrlMdServer::new(Duration::from_secs(30));
         assert_eq!(server.default_timeout, Duration::from_secs(30));
+    }
+
+    #[test]
+    fn server_info_advertises_tools_capability() {
+        let server = UrlMdServer::new(Duration::from_secs(30));
+        let info = server.get_info();
+        assert!(info.capabilities.tools.is_some());
     }
 
     #[test]
